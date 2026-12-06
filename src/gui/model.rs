@@ -709,6 +709,52 @@ pub fn command_line(options: &Options, bitrate_text: &str) -> String {
     parts.join(" ")
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DropFeedback {
+    Accept { dir: PathBuf, display: String },
+    Reject { title: &'static str, detail: String },
+}
+
+/// 仅在“任务”(0)、“编码设置”(1)、“处理队列”(2) 且未打开详情弹窗时响应拖放
+pub fn drop_page_active(page: i32, detail_open: bool) -> bool {
+    matches!(page, 0..=2) && !detail_open
+}
+
+/// 评估悬停或放下的路径列表
+pub fn evaluate_drop_paths(
+    paths: &[PathBuf],
+    running: bool,
+    mut is_dir: impl FnMut(&Path) -> bool,
+) -> Option<DropFeedback> {
+    if paths.is_empty() {
+        return None;
+    }
+    if running {
+        return Some(DropFeedback::Reject {
+            title: "无法更换输入目录",
+            detail: "当前正在处理视频，请等待完成或停止后再拖入文件夹".into(),
+        });
+    }
+    if paths.len() > 1 {
+        return Some(DropFeedback::Reject {
+            title: "一次只能拖入一个文件夹",
+            detail: format!("当前拖入了 {} 个项目，请只选择一个文件夹", paths.len()),
+        });
+    }
+    let path = &paths[0];
+    if is_dir(path) {
+        Some(DropFeedback::Accept {
+            dir: path.clone(),
+            display: path.display().to_string(),
+        })
+    } else {
+        Some(DropFeedback::Reject {
+            title: "请拖入文件夹",
+            detail: "不支持直接拖入文件，请拖入包含视频的文件夹".into(),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -829,5 +875,58 @@ mod tests {
         );
         let o = options(Rate::Bitrate(2_000_000), 1);
         assert_eq!(command_line(&o, "2M"), "video-rust-encoder -i in -b 2M");
+    }
+
+    #[test]
+    fn drop_only_active_on_task_encode_and_queue_pages() {
+        for page in 0..=2 {
+            assert!(drop_page_active(page, false));
+            assert!(!drop_page_active(page, true));
+        }
+        for page in 3..=5 {
+            assert!(!drop_page_active(page, false));
+            assert!(!drop_page_active(page, true));
+        }
+        assert!(!drop_page_active(-1, false));
+    }
+
+    #[test]
+    fn evaluate_drop_paths_accepts_only_single_directory_when_idle() {
+        assert_eq!(evaluate_drop_paths(&[], false, |_| true), None);
+
+        let dir = PathBuf::from("D:/Videos");
+        assert_eq!(
+            evaluate_drop_paths(std::slice::from_ref(&dir), false, |p| p == dir),
+            Some(DropFeedback::Accept {
+                dir: dir.clone(),
+                display: dir.display().to_string(),
+            })
+        );
+
+        assert_eq!(
+            evaluate_drop_paths(std::slice::from_ref(&dir), true, |_| true),
+            Some(DropFeedback::Reject {
+                title: "无法更换输入目录",
+                detail: "当前正在处理视频，请等待完成或停止后再拖入文件夹".into(),
+            })
+        );
+
+        let file = PathBuf::from("D:/Videos/clip.mp4");
+        assert_eq!(
+            evaluate_drop_paths(std::slice::from_ref(&file), false, |_| false),
+            Some(DropFeedback::Reject {
+                title: "请拖入文件夹",
+                detail: "不支持直接拖入文件，请拖入包含视频的文件夹".into(),
+            })
+        );
+
+        let two = vec![PathBuf::from("D:/A"), PathBuf::from("D:/B")];
+        assert_eq!(
+            evaluate_drop_paths(&two, false, |_| true),
+            Some(DropFeedback::Reject {
+                title: "一次只能拖入一个文件夹",
+                detail: "当前拖入了 2 个项目，请只选择一个文件夹".into(),
+            })
+        );
     }
 }

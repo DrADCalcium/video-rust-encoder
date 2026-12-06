@@ -56,6 +56,12 @@ export global AppState {
     in property <string> scan-summary;
     in property <bool> scanning;
 
+    // ── 拖放文件夹 ──
+    in property <bool> drag-hover;
+    in property <bool> drag-valid;
+    in property <string> drag-title;
+    in property <string> drag-text;
+
     // ── 运行状态 ──
     in property <bool> running;
     in property <bool> cancelling;

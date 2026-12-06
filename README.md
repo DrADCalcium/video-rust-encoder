@@ -36,5 +36,6 @@ cargo build --release --no-default-features   # 只构建命令行
 
 - 样式：Windows 和 Linux 默认使用 WinUI3 风格（`fluent`），macOS 使用 `cupertino`。构建时可用环境变量 `SLINT_STYLE` 覆盖。
 - Linux 构建需要系统提供 X11 或 Wayland 开发库，以及 xkbcommon、fontconfig。文件夹选择对话框通过 XDG 桌面门户（xdg-desktop-portal）打开。
+- 在“任务”、“编码设置”、“处理队列”页面，可直接将文件夹拖入窗口设为输入目录（Linux 原生 Wayland 会话暂需使用“浏览…”按钮）。
 - 设置保存在系统配置目录下的 `video-rust-encoder/gui.json`。
 - 界面代码在 `ui/`（布局与样式）和 `src/gui/`（事件归并、后台线程、设置）。

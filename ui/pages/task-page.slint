@@ -36,7 +36,7 @@ export component TaskPage inherits VerticalLayout {
             spacing: Theme.spacing-s;
             input := LineEdit {
                 horizontal-stretch: 1;
-                placeholder-text: "选择包含视频的文件夹";
+                placeholder-text: "选择或拖入包含视频的文件夹";
                 text <=> AppState.input-dir;
                 enabled: !AppState.running;
                 edited => { AppState.settings-changed(); }

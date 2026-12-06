@@ -1,7 +1,7 @@
 import { Button, Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AppState, FileRow, LogLine, SampleItem } from "state.slint";
-import { NavSidebar } from "components/nav.slint";
+import { NavSidebar, Icon } from "components/nav.slint";
 import { Card } from "components/card.slint";
 import { TaskPage } from "pages/task-page.slint";
 import { EncodePage } from "pages/encode-page.slint";
@@ -69,6 +69,79 @@ component DetailDialog inherits Rectangle {
     }
 }
 
+component DropOverlay inherits Rectangle {
+    background: Theme.window-bg.with-alpha(0.86);
+    TouchArea { }
+    Rectangle {
+        x: 24px;
+        y: 24px;
+        width: parent.width - 48px;
+        height: parent.height - 48px;
+        border-radius: Theme.radius-card;
+        border-width: 2px;
+        border-color: AppState.drag-valid ? Theme.accent : Theme.warning;
+        background: (AppState.drag-valid ? Theme.accent : Theme.warning).with-alpha(Theme.dark ? 0.12 : 0.08);
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            padding: 32px;
+
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 56px;
+                    height: 56px;
+                    border-radius: 28px;
+                    background: (AppState.drag-valid ? Theme.accent : Theme.warning).with-alpha(0.16);
+                    if AppState.drag-valid: Icon {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        kind: 8;
+                        width: 28px;
+                        height: 28px;
+                        stroke: Theme.accent;
+                        stroke-width: 1.8px;
+                    }
+                    if !AppState.drag-valid: Path {
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        width: 28px;
+                        height: 28px;
+                        viewbox-width: 24;
+                        viewbox-height: 24;
+                        stroke: Theme.warning;
+                        stroke-width: 1.8px;
+                        fill: transparent;
+                        commands: "M12 3L2 20h20zM12 9v5M12 16.5v1";
+                    }
+                }
+            }
+
+            Text {
+                text: AppState.drag-title;
+                font-size: 18px;
+                font-weight: 600;
+                color: Theme.text;
+                horizontal-alignment: center;
+            }
+            if AppState.drag-text != "": Text {
+                text: AppState.drag-text;
+                font-size: Theme.font-body;
+                color: Theme.text-secondary;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            if AppState.drag-valid: Text {
+                text: "输出目录保持“任务”页中的设置不变";
+                font-size: Theme.font-caption;
+                color: Theme.text-tertiary;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "video-rust-encoder";
     preferred-width: 1100px;
@@ -108,6 +181,7 @@ export component AppWindow inherits Window {
     }
 
     if AppState.detail-open: DetailDialog { }
+    if AppState.drag-hover: DropOverlay { }
 
     // Slint 没有公开的剪贴板 API，借助隐藏 TextInput 的 copy()；Rust 把 AppState.copy-to-clipboard 转发到这里
     clipboard := TextInput { width: 0; height: 0; opacity: 0; read-only: true; }

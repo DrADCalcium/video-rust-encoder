@@ -5,13 +5,14 @@ mod settings;
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use model::{Batch, FileState, Kind, Level, LogEntry};
+use model::{Batch, DropFeedback, FileState, Kind, Level, LogEntry};
+use slint::winit_030::{EventResult, WinitWindowAccessor, winit::event::WindowEvent};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel, Weak};
 use video_rust_encoder::{self as encoder, Codec, Field, Options, Rate, ValidationCode};
 
@@ -82,6 +83,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     apply_appearance(&window);
     connect(&window, &app);
+    setup_file_drop(&window, &app);
     validate(&window);
     refresh_environment(&window);
     probe_encoder(&window);
@@ -373,6 +375,9 @@ fn scan(app: &Shared) {
         sync_files(app, &window);
         state.set_scan_summary(SharedString::default());
         state.set_scanning(false);
+        if !state.get_show_summary() {
+            state.set_batch_status("就绪".into());
+        }
         return;
     }
     let cancel = Arc::new(AtomicBool::new(false));
@@ -380,6 +385,9 @@ fn scan(app: &Shared) {
     drop(a);
     let generation = SCAN_GEN.fetch_add(1, Ordering::Relaxed) + 1;
     state.set_scanning(true);
+    if !state.get_show_summary() {
+        state.set_batch_status("正在扫描…".into());
+    }
     let weak = window.as_weak();
     std::thread::spawn(move || {
         let result = encoder::preview(&options, &cancel);
@@ -404,7 +412,10 @@ fn scan(app: &Shared) {
                     if existing > 0 {
                         summary.push_str(&format!(" · {existing} 个已有输出，将跳过"));
                     }
-                    state.set_scan_summary(summary.into());
+                    state.set_scan_summary(summary.clone().into());
+                    if !state.get_show_summary() {
+                        state.set_batch_status(summary.into());
+                    }
                     state.set_err_input(SharedString::default());
                     app.borrow_mut().files =
                         files.into_iter().map(FileState::from_preview).collect();
@@ -413,7 +424,11 @@ fn scan(app: &Shared) {
                 Err(e) => {
                     app.borrow_mut().files.clear();
                     state.set_scan_summary(SharedString::default());
-                    state.set_err_input(model::first_line(&e.to_string()).into());
+                    let msg = model::first_line(&e.to_string());
+                    if !state.get_show_summary() {
+                        state.set_batch_status(format!("扫描失败：{msg}").into());
+                    }
+                    state.set_err_input(msg.into());
                 }
             }
             sync_files(&app, &w);
@@ -877,6 +892,126 @@ fn show_detail(app: &Shared, index: usize) {
     }
 }
 
+fn set_input_directory(app: &Shared, window: &AppWindow, path: &Path) {
+    if app.borrow().batch.is_some() {
+        return;
+    }
+    let state = window.global::<AppState>();
+    state.set_input_dir(path.display().to_string().into());
+    state.set_show_summary(false);
+    state.set_count_encoded(0);
+    state.set_count_copied(0);
+    state.set_count_skipped(0);
+    state.set_count_failed(0);
+    state.set_batch_progress(0.0);
+    state.set_queue_filter(0);
+    validate(window);
+    settings::save(&state);
+    schedule_scan(app, Duration::ZERO);
+}
+
+fn clear_drag_overlay(state: &AppState<'_>) {
+    if state.get_drag_hover() {
+        state.set_drag_hover(false);
+    }
+}
+
+fn apply_drag_overlay(state: &AppState<'_>, feedback: DropFeedback) {
+    match feedback {
+        DropFeedback::Accept { display, .. } => {
+            state.set_drag_valid(true);
+            state.set_drag_title("松开以设为输入目录".into());
+            state.set_drag_text(display.into());
+        }
+        DropFeedback::Reject { title, detail } => {
+            state.set_drag_valid(false);
+            state.set_drag_title(title.into());
+            state.set_drag_text(detail.into());
+        }
+    }
+    state.set_drag_hover(true);
+}
+
+fn setup_file_drop(window: &AppWindow, app: &Shared) {
+    let weak_win = window.as_weak();
+    let weak_app = Rc::downgrade(app);
+    let paths: Rc<RefCell<(Vec<PathBuf>, Vec<PathBuf>)>> = Rc::default();
+    let settle_timer = Timer::default();
+
+    window
+        .window()
+        .on_winit_window_event(move |_, event| match event {
+            WindowEvent::HoveredFile(path) => {
+                let Some(win) = weak_win.upgrade() else {
+                    return EventResult::Propagate;
+                };
+                let state = win.global::<AppState>();
+                if !model::drop_page_active(state.get_page(), state.get_detail_open()) {
+                    paths.borrow_mut().0.clear();
+                    clear_drag_overlay(&state);
+                    return EventResult::Propagate;
+                }
+                let feedback = {
+                    let mut p = paths.borrow_mut();
+                    if !p.0.contains(path) {
+                        p.0.push(path.clone());
+                    }
+                    model::evaluate_drop_paths(&p.0, state.get_running(), Path::is_dir)
+                };
+                if let Some(feedback) = feedback {
+                    apply_drag_overlay(&state, feedback);
+                }
+                EventResult::Propagate
+            }
+            WindowEvent::HoveredFileCancelled | WindowEvent::Focused(false) => {
+                paths.borrow_mut().0.clear();
+                if let Some(win) = weak_win.upgrade() {
+                    clear_drag_overlay(&win.global::<AppState>());
+                }
+                EventResult::Propagate
+            }
+            WindowEvent::DroppedFile(path) => {
+                let Some(win) = weak_win.upgrade() else {
+                    return EventResult::Propagate;
+                };
+                let state = win.global::<AppState>();
+                clear_drag_overlay(&state);
+                let active = model::drop_page_active(state.get_page(), state.get_detail_open());
+                {
+                    let mut p = paths.borrow_mut();
+                    p.0.clear();
+                    if !active {
+                        p.1.clear();
+                        return EventResult::Propagate;
+                    }
+                    if !p.1.contains(path) {
+                        p.1.push(path.clone());
+                    }
+                }
+                let paths = paths.clone();
+                let weak_win = weak_win.clone();
+                let weak_app = weak_app.clone();
+                settle_timer.start(TimerMode::SingleShot, Duration::from_millis(1), move || {
+                    let dropped = std::mem::take(&mut paths.borrow_mut().1);
+                    let (Some(win), Some(app)) = (weak_win.upgrade(), weak_app.upgrade()) else {
+                        return;
+                    };
+                    let state = win.global::<AppState>();
+                    if !model::drop_page_active(state.get_page(), state.get_detail_open()) {
+                        return;
+                    }
+                    if let Some(DropFeedback::Accept { dir, .. }) =
+                        model::evaluate_drop_paths(&dropped, state.get_running(), Path::is_dir)
+                    {
+                        set_input_directory(&app, &win, &dir);
+                    }
+                });
+                EventResult::Propagate
+            }
+            _ => EventResult::Propagate,
+        });
+}
+
 fn pick_folder(window: &AppWindow, title: &str, current: &str) -> Option<String> {
     let mut dialog = rfd::FileDialog::new().set_title(title);
     let current = PathBuf::from(current.trim());
@@ -896,9 +1031,7 @@ fn connect(window: &AppWindow, app: &Shared) {
         let Some(win) = ww.upgrade() else { return };
         let state = win.global::<AppState>();
         if let Some(path) = pick_folder(&win, "选择输入目录", &state.get_input_dir()) {
-            state.set_input_dir(path.into());
-            validate(&win);
-            schedule_scan(&a, Duration::ZERO);
+            set_input_directory(&a, &win, Path::new(&path));
         }
     });
     let (a, ww) = (app.clone(), w.clone());
