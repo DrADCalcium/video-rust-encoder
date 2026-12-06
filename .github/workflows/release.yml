@@ -1,0 +1,147 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.artifact_name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            variant: full
+            archive: zip
+            artifact_name: video-rust-encoder-x86_64-pc-windows-msvc
+          - os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            variant: full
+            archive: zip
+            artifact_name: video-rust-encoder-aarch64-pc-windows-msvc
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            variant: full
+            archive: tar.gz
+            artifact_name: video-rust-encoder-aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            variant: full
+            archive: tar.gz
+            artifact_name: video-rust-encoder-x86_64-apple-darwin
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            variant: full
+            archive: tar.gz
+            artifact_name: video-rust-encoder-x86_64-unknown-linux-gnu
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
+            variant: cli
+            archive: tar.gz
+            artifact_name: video-rust-encoder-cli-x86_64-unknown-linux-musl
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux GUI dependencies
+        if: runner.os == 'Linux' && matrix.variant == 'full'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libfontconfig1-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libx11-dev \
+            libx11-xcb-dev \
+            libwayland-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.artifact_name }}
+
+      - name: Build release binaries (CLI + GUI)
+        if: matrix.variant == 'full'
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Build release binary (CLI only)
+        if: matrix.variant == 'cli'
+        run: cargo build --release --locked --no-default-features --target ${{ matrix.target }}
+
+      - name: Package artifacts (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "${{ matrix.artifact_name }}"
+          $stage = "dist/$name"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/video-rust-encoder.exe" $stage
+          if ("${{ matrix.variant }}" -eq "full") {
+            Copy-Item "target/${{ matrix.target }}/release/video-rust-encoder-gui.exe" $stage
+          }
+          Copy-Item "README.md", "LICENSE" $stage
+          Compress-Archive -Path $stage -DestinationPath "dist/$name.zip" -Force
+          Get-Item "dist/$name.zip" | Select-Object Name, Length
+
+      - name: Package artifacts (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          NAME="${{ matrix.artifact_name }}"
+          STAGE="dist/${NAME}"
+          mkdir -p "${STAGE}"
+          cp "target/${{ matrix.target }}/release/video-rust-encoder" "${STAGE}/"
+          file "${STAGE}/video-rust-encoder"
+          if [ "${{ matrix.variant }}" = "full" ]; then
+            cp "target/${{ matrix.target }}/release/video-rust-encoder-gui" "${STAGE}/"
+            file "${STAGE}/video-rust-encoder-gui"
+          fi
+          cp README.md LICENSE "${STAGE}/"
+          tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"
+          ls -lh "dist/${NAME}.tar.gz"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: dist/${{ matrix.artifact_name }}.${{ matrix.archive }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd artifacts
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: artifacts/*
