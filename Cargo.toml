@@ -2,6 +2,9 @@
 name = "video-rust-encoder"
 version = "0.1.0"
 edition = "2024"
+description = "基于 FFmpeg 的跨平台批量视频压缩工具（CLI + Slint 原生桌面端 + Rust 核心库），支持 H.264 / HEVC / AV1、硬件加速自动回退与多轮智能采样 CRF"
+repository = "https://github.com/DrADCalcium/video-rust-encoder"
+readme = "README.md"
 license = "GPL-3.0-only"
 
 [features]
