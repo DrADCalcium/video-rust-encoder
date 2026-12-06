@@ -1,0 +1,45 @@
+import { Button, LineEdit, ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Card } from "../components/card.slint";
+import { PageHeader } from "task-page.slint";
+
+export component LogPage inherits VerticalLayout {
+    padding: Theme.spacing-l;
+    spacing: Theme.spacing-m;
+
+    PageHeader { title: "日志"; subtitle: "与命令行输出相同的处理记录，最多保留最近 5000 行。"; }
+
+    HorizontalLayout {
+        spacing: Theme.spacing-s;
+        LineEdit {
+            horizontal-stretch: 1;
+            placeholder-text: "搜索日志";
+            text <=> AppState.log-filter;
+            edited => { AppState.log-filter-changed(); }
+        }
+        Button { text: "复制全部"; clicked => { AppState.copy-to-clipboard(AppState.all-logs()); } }
+        Button { text: "清空"; enabled: !AppState.running; clicked => { AppState.clear-logs(); } }
+    }
+
+    Card {
+        vertical-stretch: 1;
+        if AppState.logs.length == 0: Text {
+            vertical-stretch: 1;
+            text: "暂无日志";
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.text-tertiary;
+        }
+        if AppState.logs.length > 0: ListView {
+            vertical-stretch: 1;
+            for line in AppState.logs: Text {
+                text: line.text;
+                font-family: "Consolas, Menlo, monospace";
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+                color: line.level == 1 ? Theme.success : line.level == 2 ? Theme.warning : line.level == 3 ? Theme.danger : Theme.text;
+            }
+        }
+    }
+}

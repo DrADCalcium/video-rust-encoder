@@ -1,0 +1,115 @@
+import { Theme } from "../theme.slint";
+
+// 线条图标，24×24 视图框，避免依赖 emoji 字体
+export component Icon inherits Path {
+    in property <int> kind; // 0 任务 1 设置 2 队列 3 日志 4 环境 5 偏好 6 播放 7 停止 8 文件夹
+    width: 18px;
+    height: 18px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: Theme.text;
+    stroke-width: 1.6px;
+    fill: transparent;
+    commands: kind == 0 ? "M3 6h7l2 2h9v11H3z"
+        : kind == 1 ? "M4 7h10M18 7h2M4 17h4M12 17h8M14 4v6M8 14v6"
+        : kind == 2 ? "M4 6h16M4 12h16M4 18h10"
+        : kind == 3 ? "M6 3h9l4 4v14H6zM9 11h7M9 15h7"
+        : kind == 4 ? "M3 5h18v11H3zM8 20h8M12 16v4"
+        : kind == 5 ? "M12 8a4 4 0 1 0 0.01 0M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"
+        : kind == 6 ? "M7 4l13 8-13 8z"
+        : kind == 7 ? "M6 6h12v12H6z"
+        : "M3 6h7l2 2h9v11H3z";
+}
+
+// 沙漏图标，处理中显示在“处理队列”右侧
+component Hourglass inherits Path {
+    width: 16px;
+    height: 16px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: Theme.accent;
+    stroke-width: 1.7px;
+    fill: transparent;
+    commands: "M5 2.5L19 2.5M5 21.5L19 21.5M7 2.5L7 6Q7 7 8 8L12 12L16 8Q17 7 17 6L17 2.5M7 21.5L7 18Q7 17 8 16L12 12L16 16Q17 17 17 18L17 21.5";
+}
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <int> icon;
+    in property <bool> selected;
+    in property <bool> compact;
+    in property <bool> busy: false;
+    callback clicked();
+
+    height: 36px;
+    border-radius: Theme.radius-control;
+    background: selected ? Theme.subtle-hover : touch.has-hover ? Theme.subtle : transparent;
+    accessible-role: tab;
+    accessible-label: label;
+    accessible-item-selected: selected;
+
+    // WinUI3 选中指示条
+    if selected && !Theme.mac: Rectangle {
+        x: 0;
+        width: 3px;
+        height: 16px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+    }
+    HorizontalLayout {
+        padding-left: compact ? 0 : 12px;
+        padding-right: 8px;
+        spacing: 10px;
+        alignment: compact ? center : start;
+        Icon {
+            kind: root.icon;
+            y: (parent.height - self.height) / 2;
+            stroke: root.selected && Theme.mac ? Theme.accent : Theme.text;
+        }
+        if !compact: Text {
+            text: root.label;
+            vertical-alignment: center;
+            color: Theme.text;
+            font-size: Theme.font-body;
+            horizontal-stretch: 1;
+        }
+        if !compact && root.busy: Hourglass {
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component NavSidebar inherits Rectangle {
+    in-out property <int> current;
+    in property <bool> compact;
+    in property <bool> queue-busy;
+    background: Theme.sidebar-bg;
+    width: compact ? 56px : 220px;
+    animate width { duration: 150ms; easing: ease-out; }
+
+    VerticalLayout {
+        x: 0;
+        width: root.width;
+        padding: 8px;
+        padding-top: Theme.mac ? 16px : 12px;
+        spacing: 4px;
+        if !root.compact: HorizontalLayout { padding-left: 12px; Text {
+            text: "video-rust-encoder";
+            font-size: Theme.font-subtitle;
+            font-weight: 600;
+            color: Theme.text;
+            height: 36px;
+            vertical-alignment: center;
+            overflow: elide;
+        } }
+        NavItem { label: "任务"; icon: 0; compact: root.compact; selected: root.current == 0; clicked => { root.current = 0; } }
+        NavItem { label: "编码设置"; icon: 1; compact: root.compact; selected: root.current == 1; clicked => { root.current = 1; } }
+        NavItem { label: "处理队列"; icon: 2; compact: root.compact; busy: root.queue-busy; selected: root.current == 2; clicked => { root.current = 2; } }
+        NavItem { label: "日志"; icon: 3; compact: root.compact; selected: root.current == 3; clicked => { root.current = 3; } }
+        Rectangle { vertical-stretch: 1; }
+        Rectangle { height: 1px; background: Theme.divider; }
+        NavItem { label: "环境"; icon: 4; compact: root.compact; selected: root.current == 4; clicked => { root.current = 4; } }
+        NavItem { label: "偏好设置"; icon: 5; compact: root.compact; selected: root.current == 5; clicked => { root.current = 5; } }
+    }
+}

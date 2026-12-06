@@ -1,0 +1,120 @@
+import { Button, Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { AppState, FileRow, LogLine, SampleItem } from "state.slint";
+import { NavSidebar } from "components/nav.slint";
+import { Card } from "components/card.slint";
+import { TaskPage } from "pages/task-page.slint";
+import { EncodePage } from "pages/encode-page.slint";
+import { QueuePage } from "pages/queue-page.slint";
+import { LogPage } from "pages/log-page.slint";
+import { EnvPage, PrefsPage } from "pages/env-page.slint";
+
+export { AppState, Theme, FileRow, LogLine, SampleItem, Palette }
+
+component StatusBar inherits Rectangle {
+    height: 28px;
+    background: Theme.sidebar-bg;
+    Rectangle { y: 0; height: 1px; background: Theme.divider; }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 16px;
+        Text {
+            text: (AppState.ffmpeg-ok ? "● FFmpeg 就绪" : "● FFmpeg 缺失");
+            color: AppState.ffmpeg-ok ? Theme.success : Theme.danger;
+            font-size: Theme.font-caption;
+            vertical-alignment: center;
+        }
+        Text { text: "编码器 " + AppState.encoder-name; color: Theme.text-secondary; font-size: Theme.font-caption; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; }
+        Text {
+            text: AppState.batch-status;
+            color: Theme.text-secondary;
+            font-size: Theme.font-caption;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+component DetailDialog inherits Rectangle {
+    background: #00000066;
+    TouchArea { clicked => { AppState.detail-open = false; } }
+    // 卡片区域吞掉点击，避免误关
+    TouchArea { x: card.x; y: card.y; width: card.width; height: card.height; }
+    card := Card {
+        width: min(parent.width - 80px, 640px);
+        height: min(parent.height - 80px, 460px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000040;
+        title: AppState.detail-title;
+        Flickable {
+            vertical-stretch: 1;
+            content-height: max(self.height, detail.preferred-height);
+            detail := Text {
+                width: parent.width;
+                text: AppState.detail-text;
+                wrap: word-wrap;
+                font-family: "Consolas, Menlo, monospace";
+                font-size: Theme.font-caption;
+                color: Theme.text;
+            }
+        }
+        HorizontalLayout {
+            alignment: end;
+            Button { text: "关闭"; primary: true; clicked => { AppState.detail-open = false; } }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "video-rust-encoder";
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    min-width: 760px;
+    min-height: 560px;
+    background: Theme.window-bg;
+    default-font-size: Theme.font-body;
+    icon: @image-url("icon.svg");
+
+    property <bool> compact: self.width < 960px;
+
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        HorizontalLayout {
+            vertical-stretch: 1;
+            NavSidebar {
+                current <=> AppState.page;
+                compact: root.compact;
+                queue-busy: AppState.running;
+            }
+            Rectangle { width: 1px; background: Theme.divider; }
+            Rectangle {
+                horizontal-stretch: 1;
+                if AppState.page == 0: TaskPage { }
+                if AppState.page == 1: EncodePage { }
+                if AppState.page == 2: QueuePage { }
+                if AppState.page == 3: LogPage { }
+                if AppState.page == 4: EnvPage { }
+                if AppState.page == 5: PrefsPage { }
+            }
+        }
+        StatusBar { }
+    }
+
+    if AppState.detail-open: DetailDialog { }
+
+    // Slint 没有公开的剪贴板 API，借助隐藏 TextInput 的 copy()；Rust 把 AppState.copy-to-clipboard 转发到这里
+    clipboard := TextInput { width: 0; height: 0; opacity: 0; read-only: true; }
+    public function copy-text(text: string) {
+        clipboard.text = text;
+        clipboard.select-all();
+        clipboard.copy();
+        clipboard.clear-selection();
+    }
+}

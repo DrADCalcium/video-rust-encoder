@@ -1,0 +1,107 @@
+import { Theme } from "../theme.slint";
+
+// 用路径绘制的对勾，不依赖字体是否包含 ✓
+export component Check inherits Path {
+    width: 12px;
+    height: 12px;
+    viewbox-width: 12;
+    viewbox-height: 12;
+    commands: "M2 6.5l2.8 2.8L10 3.5";
+    stroke: Theme.accent;
+    stroke-width: 1.8px;
+    fill: transparent;
+}
+import { FileRow, SampleItem } from "../state.slint";
+
+// 编码格式选择卡片
+export component ChoiceCard inherits Rectangle {
+    in property <string> title;
+    in property <string> line1;
+    in property <string> line2;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+    min-height: 84px;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-card;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent : Theme.card-border;
+    background: touch.has-hover && enabled ? Theme.subtle : Theme.card-bg;
+    accessible-role: button;
+    accessible-label: title;
+    accessible-checked: selected;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+        HorizontalLayout {
+            Text { text: root.title; font-size: Theme.font-subtitle; font-weight: 600; color: Theme.text; horizontal-stretch: 1; }
+            if root.selected: Check { y: 4px; }
+        }
+        Text { text: root.line1; font-size: Theme.font-caption; color: Theme.text-secondary; wrap: word-wrap; }
+        Text { text: root.line2; font-size: Theme.font-caption; color: Theme.text-tertiary; wrap: word-wrap; }
+    }
+    touch := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+// 细进度条（两种风格通用）
+export component Bar inherits Rectangle {
+    in property <float> value; // 0..1
+    in property <color> fill: Theme.accent;
+    height: 6px;
+    border-radius: 3px;
+    background: Theme.track;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        height: parent.height;
+        border-radius: 3px;
+        background: root.fill;
+        animate width { duration: 200ms; }
+    }
+}
+
+// 状态胶囊标签
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <int> kind;
+    height: 20px;
+    width: label.preferred-width + 14px;
+    border-radius: 10px;
+    background: Theme.kind-color(kind).with-alpha(0.15);
+    label := Text {
+        text: root.text;
+        color: Theme.kind-color(root.kind);
+        font-size: 11px;
+        font-weight: 600;
+    }
+}
+
+// CRF 推荐区间：H.264 18–28，HEVC 20–30，AV1 25–35
+export component CrfScale inherits Rectangle {
+    in property <int> value;
+    in property <int> low;
+    in property <int> high;
+    height: 18px;
+    Rectangle {
+        y: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.track;
+    }
+    Rectangle {
+        x: parent.width * root.low / 51;
+        y: 6px;
+        width: parent.width * (root.high - root.low) / 51;
+        height: 6px;
+        border-radius: 3px;
+        background: Theme.success.with-alpha(0.45);
+    }
+    Rectangle {
+        x: parent.width * root.value / 51 - 2px;
+        width: 4px;
+        height: 18px;
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+}

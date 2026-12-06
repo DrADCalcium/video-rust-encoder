@@ -1,0 +1,110 @@
+import { Button, ScrollView, Switch, ComboBox } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Card, SettingRow } from "../components/card.slint";
+import { Pill } from "../components/widgets.slint";
+import { PageHeader } from "task-page.slint";
+
+component ToolLine inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> status;
+    in property <string> path;
+    in property <bool> ok;
+    spacing: Theme.spacing-m;
+    Text { text: root.name; width: 72px; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text { text: root.status; color: Theme.text; font-size: Theme.font-body; overflow: elide; }
+        if root.path != "": Text { text: root.path; color: Theme.text-tertiary; font-size: Theme.font-caption; overflow: elide; }
+    }
+    VerticalLayout { alignment: center; Pill { text: root.ok ? "可用" : "缺失"; kind: root.ok ? 2 : 5; } }
+}
+
+export component EnvPage inherits ScrollView {
+    VerticalLayout {
+        padding: Theme.spacing-l;
+        spacing: Theme.spacing-m;
+        alignment: start;
+
+        PageHeader { title: "环境"; subtitle: "FFmpeg 工具和硬件编码器的检测结果。"; }
+
+        Card {
+            title: "FFmpeg 工具";
+            subtitle: "先在系统 PATH 中查找，其次是程序旁的 ffmpeg_bin 目录。";
+            ToolLine { name: "FFmpeg"; status: AppState.ffmpeg-text; path: AppState.ffmpeg-path; ok: AppState.ffmpeg-path != ""; }
+            ToolLine { name: "FFprobe"; status: AppState.ffprobe-text; path: AppState.ffprobe-path; ok: AppState.ffprobe-path != ""; }
+            if AppState.missing-help != "": Rectangle {
+                border-radius: Theme.radius-control;
+                background: Theme.warning.with-alpha(0.10);
+                Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    text: AppState.missing-help;
+                    wrap: word-wrap;
+                    color: Theme.text;
+                    font-size: Theme.font-caption;
+                }
+                min-height: 80px;
+            }
+            HorizontalLayout {
+                spacing: Theme.spacing-s;
+                alignment: start;
+                Button { text: AppState.env-busy ? "检测中…" : "重新检测"; enabled: !AppState.env-busy; clicked => { AppState.refresh-env(); } }
+                Button { text: "打开 FFmpeg 下载页"; clicked => { AppState.open-download-page(); } }
+                Button { text: "打开工具目录"; clicked => { AppState.open-tool-dir(); } }
+            }
+        }
+
+        Card {
+            title: "硬件编码器";
+            subtitle: "本平台会按顺序尝试：" + AppState.platform-backends + "。全部不可用时使用 CPU 编码。";
+            SettingRow {
+                label: "当前设置";
+                description: AppState.encoder-note;
+                Text { text: AppState.encoder-busy ? "检测中…" : AppState.encoder-name; font-weight: 600; color: Theme.text; vertical-alignment: center; }
+                Button { text: "检测"; enabled: !AppState.encoder-busy; clicked => { AppState.probe-encoder(); } }
+            }
+        }
+    }
+}
+
+export component PrefsPage inherits ScrollView {
+    VerticalLayout {
+        padding: Theme.spacing-l;
+        spacing: Theme.spacing-m;
+        alignment: start;
+
+        PageHeader { title: "偏好设置"; }
+
+        Card {
+            title: "外观";
+            SettingRow {
+                label: "颜色模式";
+                ComboBox {
+                    width: 160px;
+                    model: ["跟随系统", "浅色", "深色"];
+                    current-index <=> AppState.appearance;
+                    selected => { AppState.appearance-changed(); }
+                }
+            }
+        }
+        Card {
+            title: "完成后";
+            SettingRow {
+                label: "自动打开输出位置";
+                description: "批次正常完成且有文件写出时打开输出目录";
+                Switch { checked <=> AppState.notify-open-output; }
+            }
+        }
+        Card {
+            title: "关于";
+            Text {
+                text: "video-rust-encoder 图形界面 · GPL-3.0\n与命令行工具 video-rust-encoder 共用同一转码库，设置和结果一致。";
+                wrap: word-wrap;
+                color: Theme.text-secondary;
+                font-size: Theme.font-caption;
+            }
+        }
+    }
+}

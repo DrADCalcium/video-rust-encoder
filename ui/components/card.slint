@@ -1,0 +1,53 @@
+import { Theme } from "../theme.slint";
+
+// 带标题的分组卡片，WinUI3 SettingsCard / macOS 分组框的共同形态
+export component Card inherits Rectangle {
+    in property <string> title;
+    in property <string> subtitle;
+    background: Theme.card-bg;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: Theme.card-border;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: Theme.spacing-m;
+        if root.title != "": VerticalLayout {
+            spacing: 2px;
+            Text {
+                text: root.title;
+                font-size: Theme.font-subtitle;
+                font-weight: 600;
+                color: Theme.text;
+            }
+            if root.subtitle != "": Text {
+                text: root.subtitle;
+                font-size: Theme.font-caption;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+        @children
+    }
+}
+
+// 一行设置：左侧标题和说明，右侧控件
+export component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> description;
+    spacing: Theme.spacing-m;
+    alignment: stretch;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text { text: root.label; color: Theme.text; font-size: Theme.font-body; }
+        if root.description != "": Text {
+            text: root.description;
+            color: Theme.text-secondary;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+    }
+    @children
+}

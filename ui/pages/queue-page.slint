@@ -1,0 +1,136 @@
+import { Button, ListView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Card } from "../components/card.slint";
+import { Bar } from "../components/widgets.slint";
+import { StageStepper, SampleBars, FileRowView } from "../components/queue-parts.slint";
+import { PageHeader } from "task-page.slint";
+import { Segmented } from "encode-page.slint";
+
+component Stat inherits VerticalLayout {
+    in property <string> label;
+    in property <int> value;
+    in property <color> color;
+    spacing: 2px;
+    Text { text: root.value; font-size: 20px; font-weight: 600; color: root.color; }
+    Text { text: root.label; font-size: Theme.font-caption; color: Theme.text-secondary; }
+}
+
+export component QueuePage inherits VerticalLayout {
+    padding: Theme.spacing-l;
+    spacing: Theme.spacing-m;
+
+    HorizontalLayout {
+        PageHeader { title: "处理队列"; subtitle: AppState.batch-status; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            if !AppState.running: Button {
+                text: "开始";
+                primary: true;
+                enabled: AppState.files.length > 0 && AppState.ffmpeg-ok;
+                clicked => { AppState.start(); }
+            }
+            if AppState.running: Button {
+                text: AppState.cancelling ? "正在停止…" : "停止";
+                enabled: !AppState.cancelling;
+                clicked => { AppState.cancel(); }
+            }
+        }
+    }
+
+    Card {
+        HorizontalLayout {
+            spacing: 32px;
+            Stat { label: "已编码"; value: AppState.count-encoded; color: Theme.success; }
+            Stat { label: "已复制"; value: AppState.count-copied; color: Theme.success; }
+            Stat { label: "已跳过"; value: AppState.count-skipped; color: Theme.neutral; }
+            Stat { label: "失败"; value: AppState.count-failed; color: Theme.danger; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 6px;
+                Text { text: round(AppState.batch-progress * 100) + "%"; horizontal-alignment: right; color: Theme.text-secondary; font-size: Theme.font-caption; }
+                Bar { value: AppState.batch-progress; }
+            }
+        }
+        if AppState.show-summary: Rectangle {
+            border-radius: Theme.radius-control;
+            background: Theme.accent.with-alpha(0.10);
+            HorizontalLayout {
+                padding: 10px;
+                spacing: Theme.spacing-s;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Text { text: AppState.summary-title; font-weight: 600; color: Theme.text; }
+                    Text { text: AppState.summary-text; color: Theme.text-secondary; font-size: Theme.font-caption; wrap: word-wrap; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { text: "打开输出位置"; clicked => { AppState.open-output(); } }
+                }
+            }
+        }
+    }
+
+    if AppState.has-current: Card {
+        HorizontalLayout {
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text { text: AppState.current-name; font-size: Theme.font-subtitle; font-weight: 600; color: Theme.text; overflow: elide; }
+                Text { text: AppState.current-meta; font-size: Theme.font-caption; color: Theme.text-secondary; overflow: elide; }
+            }
+        }
+        StageStepper { stage: AppState.current-stage; sampling: AppState.current-sampling-enabled; }
+        VerticalLayout {
+            spacing: 4px;
+            Bar { value: AppState.current-progress; height: 8px; }
+            HorizontalLayout {
+                Text { text: AppState.current-progress-text; font-size: Theme.font-caption; color: Theme.text-secondary; horizontal-stretch: 1; }
+                Text { text: AppState.current-eta; font-size: Theme.font-caption; color: Theme.text-secondary; }
+            }
+        }
+        if AppState.current-samples.length > 0: SampleBars { samples: AppState.current-samples; }
+        if AppState.current-estimate != "": Text {
+            text: AppState.current-estimate;
+            wrap: word-wrap;
+            font-size: Theme.font-caption;
+            color: AppState.current-estimate-warn ? Theme.warning : Theme.text-secondary;
+        }
+        if AppState.current-sizes != "": Text {
+            text: AppState.current-sizes;
+            wrap: word-wrap;
+            font-size: Theme.font-caption;
+            color: Theme.text-secondary;
+        }
+    }
+
+    Card {
+        vertical-stretch: 1;
+        min-height: 160px;
+        HorizontalLayout {
+            spacing: Theme.spacing-s;
+            Text { text: "文件"; font-size: Theme.font-subtitle; font-weight: 600; color: Theme.text; vertical-alignment: center; horizontal-stretch: 1; }
+            Segmented {
+                items: ["全部", "待处理", "完成", "跳过", "失败"];
+                current <=> AppState.queue-filter;
+                changed => { AppState.queue-filter-changed(); }
+            }
+        }
+        if AppState.queue-files.length == 0: Text {
+            vertical-stretch: 1;
+            text: "没有符合条件的文件";
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.text-tertiary;
+        }
+        if AppState.queue-files.length > 0: ListView {
+            vertical-stretch: 1;
+            for row[i] in AppState.queue-files: FileRowView {
+                item: row;
+                show-progress: true;
+                clicked => { AppState.show-queue-detail(i); }
+            }
+        }
+    }
+}

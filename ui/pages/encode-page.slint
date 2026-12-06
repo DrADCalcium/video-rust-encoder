@@ -1,0 +1,228 @@
+import { LineEdit, Button, Switch, SpinBox, Slider, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Card, SettingRow } from "../components/card.slint";
+import { ChoiceCard, CrfScale } from "../components/widgets.slint";
+import { PageHeader, ErrorText } from "task-page.slint";
+
+component Segmented inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current;
+    in property <bool> enabled: true;
+    callback changed();
+    height: 32px;
+    border-radius: Theme.radius-control + 2px;
+    background: Theme.subtle-hover;
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for item[i] in root.items: Rectangle {
+            horizontal-stretch: 1;
+            min-width: label.preferred-width + 24px;
+            border-radius: Theme.radius-control;
+            background: root.current == i ? Theme.card-bg : t.has-hover && root.enabled ? Theme.subtle : transparent;
+            drop-shadow-blur: root.current == i ? 2px : 0;
+            drop-shadow-color: #0000002a;
+            accessible-role: tab;
+            accessible-label: item;
+            accessible-item-selected: root.current == i;
+            label := Text {
+                text: item;
+                color: root.enabled ? Theme.text : Theme.text-tertiary;
+                font-size: Theme.font-body;
+                font-weight: root.current == i ? 600 : 400;
+            }
+            t := TouchArea {
+                enabled: root.enabled;
+                clicked => {
+                    if root.current != i { root.current = i; root.changed(); }
+                }
+            }
+        }
+    }
+}
+
+export { Segmented }
+
+export component EncodePage inherits ScrollView {
+    property <bool> locked: AppState.running;
+    property <int> crf-low: AppState.codec == 0 ? 18 : AppState.codec == 1 ? 20 : 25;
+    property <int> crf-high: AppState.codec == 0 ? 28 : AppState.codec == 1 ? 30 : 35;
+
+    VerticalLayout {
+        padding: Theme.spacing-l;
+        spacing: Theme.spacing-m;
+        alignment: start;
+
+        PageHeader { title: "编码设置"; subtitle: "选择编码格式与码率控制方式。修改会在下一次开始时生效。"; }
+
+        Card {
+            title: "编码格式";
+            HorizontalLayout {
+                spacing: Theme.spacing-s;
+                ChoiceCard {
+                    title: "H.264"; line1: "兼容性最好，编码最快"; line2: "体积基准 100%";
+                    selected: AppState.codec == 0; enabled: !locked;
+                    clicked => { AppState.codec = 0; AppState.settings-changed(); AppState.probe-encoder(); }
+                }
+                ChoiceCard {
+                    title: "HEVC / H.265"; line1: "压缩率更高，新设备普遍支持"; line2: "体积约 50–60%";
+                    selected: AppState.codec == 1; enabled: !locked;
+                    clicked => { AppState.codec = 1; AppState.settings-changed(); AppState.probe-encoder(); }
+                }
+                ChoiceCard {
+                    title: "AV1"; line1: "压缩率最高，免专利费"; line2: "体积约 40–50%";
+                    selected: AppState.codec == 2; enabled: !locked;
+                    clicked => { AppState.codec = 2; AppState.settings-changed(); AppState.probe-encoder(); }
+                }
+            }
+            SettingRow {
+                label: "硬件加速";
+                description: "优先使用 GPU 编码，失败时自动改用 CPU 重试（关闭等同 --cpu）";
+                Switch {
+                    checked <=> AppState.use-gpu; enabled: !locked;
+                    toggled => { AppState.settings-changed(); AppState.probe-encoder(); }
+                }
+            }
+            SettingRow {
+                label: "预计使用的编码器";
+                description: AppState.encoder-note;
+                Text {
+                    text: AppState.encoder-busy ? "检测中…" : AppState.encoder-name;
+                    vertical-alignment: center;
+                    font-weight: 600;
+                    color: Theme.text;
+                }
+                Button { text: "检测"; enabled: !AppState.encoder-busy; clicked => { AppState.probe-encoder(); } }
+            }
+        }
+
+        Card {
+            title: "码率控制";
+            Segmented {
+                items: ["固定码率", "CRF 恒定质量"];
+                current: AppState.crf-mode ? 1 : 0;
+                enabled: !locked;
+                changed => { AppState.crf-mode = self.current == 1; AppState.settings-changed(); AppState.probe-encoder(); }
+            }
+            if !AppState.crf-mode: VerticalLayout {
+                spacing: Theme.spacing-s;
+                SettingRow {
+                    label: "目标视频码率";
+                    description: "支持 K、M 后缀或纯 bps。原始码率不高于目标的视频会被跳过";
+                    LineEdit {
+                        width: 140px;
+                        text <=> AppState.bitrate;
+                        enabled: !locked;
+                        edited => { AppState.settings-changed(); }
+                    }
+                }
+                ErrorText { text: AppState.err-bitrate; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for preset in ["400K", "600K", "800K", "1000K", "1500K", "2M", "4M", "8M"]: Button {
+                        text: preset;
+                        enabled: !locked;
+                        primary: AppState.bitrate == preset;
+                        clicked => { AppState.bitrate = preset; AppState.settings-changed(); }
+                    }
+                }
+            }
+            if AppState.crf-mode: VerticalLayout {
+                spacing: Theme.spacing-m;
+                SettingRow {
+                    label: "CRF 值";
+                    description: "越小画质越高、文件越大。绿色区间为当前格式推荐值 \{crf-low}–\{crf-high}";
+                    SpinBox {
+                        width: 110px; minimum: 0; maximum: 51; enabled: !locked;
+                        value <=> AppState.crf;
+                        edited => { AppState.settings-changed(); }
+                    }
+                }
+                Slider {
+                    minimum: 0; maximum: 51; enabled: !locked;
+                    value: AppState.crf;
+                    changed(v) => { AppState.crf = round(v); AppState.settings-changed(); }
+                }
+                CrfScale { value: AppState.crf; low: crf-low; high: crf-high; }
+                SettingRow {
+                    label: "最大轮数";
+                    description: "以上一轮结果为输入再次压缩；任一轮无收益即停止";
+                    SpinBox {
+                        width: 110px; minimum: 1; maximum: 10; enabled: !locked;
+                        value <=> AppState.rounds;
+                        edited => { AppState.settings-changed(); }
+                    }
+                }
+            }
+        }
+
+        if AppState.crf-mode: Card {
+            title: "智能采样预估";
+            subtitle: "正式转码前抽取若干片段试编码，预估压缩收益。短于 30 秒的视频直接转码。";
+            SettingRow {
+                label: "最小收益阈值（%）";
+                description: "负值表示允许体积略增以尝试压缩；实际压缩后只采用更小的结果";
+                LineEdit {
+                    width: 110px;
+                    text <=> AppState.min-benefit;
+                    enabled: !locked;
+                    edited => { AppState.settings-changed(); }
+                }
+            }
+            ErrorText { text: AppState.err-min-benefit; }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                for p[i] in [{ label: "保守 5%", v: "5" }, { label: "平衡 -10%", v: "-10" }, { label: "激进 -20%", v: "-20" }]: Button {
+                    text: p.label;
+                    enabled: !locked;
+                    primary: AppState.min-benefit == p.v;
+                    clicked => { AppState.min-benefit = p.v; AppState.settings-changed(); }
+                }
+            }
+            SettingRow {
+                label: "最大采样点数";
+                description: "减少采样点可加快预估；2 适合大批量";
+                SpinBox {
+                    width: 110px; minimum: 1; maximum: 20; enabled: !locked;
+                    value <=> AppState.max-samples;
+                    edited => { AppState.settings-changed(); }
+                }
+            }
+            Text {
+                text: "采样计划：30–60 s 1×10 s · 1–3 min 2×15 s · 3–10 min 3×20 s · 10–30 min 4×25 s · 30 min 以上 5×30 s（不超过最大采样点数）";
+                wrap: word-wrap;
+                font-size: Theme.font-caption;
+                color: Theme.text-tertiary;
+            }
+        }
+
+        Card {
+            title: "等效命令行";
+            HorizontalLayout {
+                spacing: Theme.spacing-s;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    background: Theme.subtle;
+                    border-radius: Theme.radius-control;
+                    min-height: cmd.preferred-height + 16px;
+                    cmd := Text {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        text: AppState.command-line;
+                        font-family: "Consolas, Menlo, monospace";
+                        font-size: Theme.font-caption;
+                        color: Theme.text;
+                        wrap: word-wrap;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { text: "复制"; clicked => { AppState.copy-to-clipboard(AppState.command-line); } }
+                }
+            }
+        }
+    }
+}

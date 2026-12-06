@@ -1,0 +1,114 @@
+import { Theme } from "../theme.slint";
+import { FileRow, SampleItem } from "../state.slint";
+import { Bar, Pill, Check } from "widgets.slint";
+
+// 处理阶段：探测 → 采样 → 编码 → 写出
+export component StageStepper inherits HorizontalLayout {
+    in property <int> stage;
+    in property <bool> sampling: true;
+    spacing: 6px;
+    for name[i] in ["探测", "采样预估", "编码", "写出"]: HorizontalLayout {
+        spacing: 6px;
+        property <bool> skipped: i == 1 && !root.sampling;
+        property <bool> done: i < root.stage;
+        property <bool> active: i == root.stage;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 9px;
+            border-width: active ? 2px : 1px;
+            border-color: skipped ? Theme.track : done || active ? Theme.accent : Theme.text-tertiary;
+            background: done && !skipped ? Theme.accent : transparent;
+            if done && !skipped: Check { width: 10px; height: 10px; stroke: Theme.on-accent; }
+            if !done || skipped: Text {
+                text: skipped ? "–" : "\{i + 1}";
+                font-size: 10px;
+                color: Theme.text-secondary;
+            }
+        }
+        Text {
+            text: name;
+            vertical-alignment: center;
+            font-size: Theme.font-caption;
+            font-weight: active ? 600 : 400;
+            color: skipped ? Theme.text-tertiary : active ? Theme.text : Theme.text-secondary;
+        }
+        if i < 3: Rectangle {
+            width: 24px;
+            height: 1px;
+            y: (parent.height - self.height) / 2;
+            background: done ? Theme.accent : Theme.track;
+        }
+    }
+}
+
+// 采样收益小柱图；正收益向上（绿），负收益向下（橙）
+export component SampleBars inherits HorizontalLayout {
+    in property <[SampleItem]> samples;
+    spacing: 8px;
+    alignment: start;
+    for s in samples: VerticalLayout {
+        spacing: 2px;
+        width: 56px;
+        Rectangle {
+            height: 56px;
+            Rectangle {
+                property <length> h: min(28px, abs(s.benefit) / 100 * 56px + 2px);
+                width: 20px;
+                height: h;
+                y: s.benefit >= 0 ? 28px - h : 28px;
+                border-radius: 2px;
+                background: !s.ok ? Theme.danger : s.benefit >= 0 ? Theme.success : Theme.warning;
+            }
+            Rectangle { y: 28px; height: 1px; background: Theme.divider; }
+        }
+        Text {
+            text: s.ok ? (s.benefit >= 0 ? "+" : "") + round(s.benefit * 10) / 10 + "%" : "失败";
+            horizontal-alignment: center;
+            font-size: 11px;
+            color: Theme.text-secondary;
+        }
+        Text { text: s.label; horizontal-alignment: center; font-size: 10px; color: Theme.text-tertiary; }
+    }
+}
+
+// 文件列表行，任务页和队列页共用
+export component FileRowView inherits Rectangle {
+    in property <FileRow> item;
+    in property <bool> show-progress;
+    callback clicked();
+    height: 48px;
+    background: touch.has-hover ? Theme.subtle : transparent;
+    border-radius: Theme.radius-control;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: item.name; color: Theme.text; font-size: Theme.font-body; overflow: elide; }
+            Text {
+                text: item.detail != "" ? item.detail : item.folder;
+                color: item.kind == 5 ? Theme.danger : Theme.text-tertiary;
+                font-size: Theme.font-caption;
+                overflow: elide;
+            }
+        }
+        if root.show-progress && item.kind == 1: VerticalLayout {
+            alignment: center;
+            width: 140px;
+            Bar { value: item.progress; }
+        }
+        Text { text: item.size; width: 80px; horizontal-alignment: right; vertical-alignment: center; color: Theme.text-secondary; font-size: Theme.font-caption; }
+        VerticalLayout {
+            alignment: center;
+            width: 96px;
+            HorizontalLayout { alignment: end; Pill { text: item.status; kind: item.kind; } }
+        }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.divider; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}

@@ -1,0 +1,121 @@
+import { LineEdit, Button, Switch, CheckBox, ListView, ScrollView } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { AppState } from "../state.slint";
+import { Card, SettingRow } from "../components/card.slint";
+import { FileRowView } from "../components/queue-parts.slint";
+
+component PageHeader inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    spacing: 4px;
+    Text { text: root.title; font-size: Theme.font-title; font-weight: 600; color: Theme.text; }
+    if root.subtitle != "": Text { text: root.subtitle; font-size: Theme.font-body; color: Theme.text-secondary; wrap: word-wrap; }
+}
+
+export { PageHeader }
+
+component ErrorText inherits Text {
+    color: Theme.danger;
+    font-size: Theme.font-caption;
+    wrap: word-wrap;
+    visible: self.text != "";
+    height: self.text == "" ? 0 : self.preferred-height;
+}
+
+export { ErrorText }
+
+export component TaskPage inherits VerticalLayout {
+    padding: Theme.spacing-l;
+    spacing: Theme.spacing-m;
+
+    PageHeader { title: "任务"; subtitle: "选择要压缩的视频目录和输出位置。"; }
+
+    Card {
+        title: "输入";
+        HorizontalLayout {
+            spacing: Theme.spacing-s;
+            input := LineEdit {
+                horizontal-stretch: 1;
+                placeholder-text: "选择包含视频的文件夹";
+                text <=> AppState.input-dir;
+                enabled: !AppState.running;
+                edited => { AppState.settings-changed(); }
+                accepted => { AppState.rescan(); }
+            }
+            Button { text: "浏览…"; enabled: !AppState.running; clicked => { AppState.browse-input(); } }
+        }
+        ErrorText { text: AppState.err-input; }
+        SettingRow {
+            label: "包含子目录";
+            description: "递归扫描所有子目录（命令行 -r / --no-recursive）";
+            Switch {
+                checked <=> AppState.recursive;
+                enabled: !AppState.running;
+                toggled => { AppState.settings-changed(); AppState.rescan(); }
+            }
+        }
+    }
+
+    Card {
+        title: "输出";
+        CheckBox {
+            text: "输出到指定目录（保留子目录结构）";
+            checked <=> AppState.use-output-dir;
+            enabled: !AppState.running;
+            toggled => { AppState.settings-changed(); AppState.rescan(); }
+        }
+        if AppState.use-output-dir: HorizontalLayout {
+            spacing: Theme.spacing-s;
+            LineEdit {
+                horizontal-stretch: 1;
+                placeholder-text: "输出目录，不存在时会自动创建";
+                text <=> AppState.output-dir;
+                enabled: !AppState.running;
+                edited => { AppState.settings-changed(); }
+                accepted => { AppState.rescan(); }
+            }
+            Button { text: "浏览…"; enabled: !AppState.running; clicked => { AppState.browse-output(); } }
+        }
+        if !AppState.use-output-dir: Text {
+            text: "输出保存在源文件旁，文件名加 _compressed 后缀。转码结果为 .mp4，原样复制保留原扩展名。";
+            color: Theme.text-secondary;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+        ErrorText { text: AppState.err-output; }
+        SettingRow {
+            label: "复制被跳过的视频";
+            description: "码率已足够低或预估收益不足时，原样复制到输出位置";
+            Switch { checked <=> AppState.copy-skipped; enabled: !AppState.running; toggled => { AppState.settings-changed(); } }
+        }
+    }
+
+    Card {
+        vertical-stretch: 1;
+        min-height: 200px;
+        HorizontalLayout {
+            spacing: Theme.spacing-s;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Text { text: "扫描结果"; font-size: Theme.font-subtitle; font-weight: 600; color: Theme.text; }
+                Text { text: AppState.scanning ? "正在扫描…" : AppState.scan-summary; font-size: Theme.font-caption; color: Theme.text-secondary; }
+            }
+            Button { text: "重新扫描"; enabled: !AppState.running && !AppState.scanning; clicked => { AppState.rescan(); } }
+        }
+        if AppState.files.length == 0: Text {
+            vertical-stretch: 1;
+            text: AppState.input-dir == "" ? "尚未选择输入目录" : AppState.scanning ? "" : "没有找到视频文件";
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            color: Theme.text-tertiary;
+        }
+        if AppState.files.length > 0: ListView {
+            vertical-stretch: 1;
+            for row[i] in AppState.files: FileRowView {
+                item: row;
+                clicked => { AppState.show-file-detail(i); }
+            }
+        }
+    }
+}

@@ -1,0 +1,129 @@
+// UI 与 Rust 之间的唯一数据接口。Rust 侧见 src/gui。
+
+export struct FileRow {
+    name: string,
+    folder: string,
+    size: string,
+    // 0 待处理 1 处理中 2 已编码 3 已复制 4 已跳过 5 失败 6 已取消
+    kind: int,
+    status: string,
+    detail: string,
+    progress: float,
+}
+
+// level：0 信息 1 成功 2 警告 3 错误
+export struct LogLine {
+    text: string,
+    level: int,
+}
+
+export struct SampleItem {
+    label: string,
+    benefit: float,
+    ok: bool,
+}
+
+export global AppState {
+    in-out property <int> page; // 0 任务 1 编码设置 2 队列 3 日志 4 环境 5 偏好
+    // ── 任务 ──
+    in-out property <string> input-dir;
+    in-out property <bool> use-output-dir;
+    in-out property <string> output-dir;
+    in-out property <bool> recursive: true;
+    in-out property <bool> copy-skipped;
+    in property <string> err-input;
+    in property <string> err-output;
+
+    // ── 编码设置 ──
+    in-out property <int> codec; // 0 H.264 1 HEVC 2 AV1
+    in-out property <bool> use-gpu: true;
+    in-out property <bool> crf-mode;
+    in-out property <string> bitrate: "1000K";
+    in-out property <int> crf: 23;
+    in-out property <int> rounds: 1;
+    in-out property <string> min-benefit: "-10";
+    in-out property <int> max-samples: 5;
+    in property <string> err-bitrate;
+    in property <string> err-min-benefit;
+    in property <string> command-line;
+    in property <string> encoder-name: "—";
+    in property <string> encoder-note;
+    in property <bool> encoder-busy;
+
+    // ── 扫描预览（任务页）与队列（处理页）共用同一份文件列表 ──
+    in property <[FileRow]> files;
+    in property <[FileRow]> queue-files; // 按 queue-filter 过滤后的视图
+    in property <string> scan-summary;
+    in property <bool> scanning;
+
+    // ── 运行状态 ──
+    in property <bool> running;
+    in property <bool> cancelling;
+    in property <string> batch-status: "就绪";
+    in property <float> batch-progress;
+    in property <int> count-encoded;
+    in property <int> count-copied;
+    in property <int> count-skipped;
+    in property <int> count-failed;
+    in property <bool> show-summary;
+    in property <string> summary-title;
+    in property <string> summary-text;
+    in-out property <int> queue-filter; // 0 全部 1 进行/待处理 2 完成 3 跳过 4 失败
+
+    // ── 当前文件 ──
+    in property <bool> has-current;
+    in property <string> current-name;
+    in property <string> current-meta;
+    in property <int> current-stage; // 0 探测 1 采样 2 编码 3 写出
+    in property <bool> current-sampling-enabled;
+    in property <float> current-progress;
+    in property <string> current-progress-text;
+    in property <string> current-eta;
+    in property <[SampleItem]> current-samples;
+    in property <string> current-estimate;
+    in property <bool> current-estimate-warn;
+    in property <string> current-sizes;
+
+    // ── 日志 ──
+    in property <[LogLine]> logs;
+    in-out property <string> log-filter;
+
+    // ── 环境 ──
+    in property <bool> ffmpeg-ok;
+    in property <string> ffmpeg-text: "正在检测…";
+    in property <string> ffmpeg-path;
+    in property <string> ffprobe-text;
+    in property <string> ffprobe-path;
+    in property <string> tool-dir;
+    in property <string> missing-help;
+    in property <bool> env-busy;
+    in property <string> platform-backends;
+
+    // ── 偏好 ──
+    in-out property <int> appearance; // 0 跟随系统 1 浅色 2 深色
+    in-out property <bool> notify-open-output;
+
+    // ── 回调：UI → Rust ──
+    callback browse-input();
+    callback browse-output();
+    callback rescan();
+    callback settings-changed();
+    callback start();
+    callback cancel();
+    callback refresh-env();
+    callback probe-encoder();
+    callback open-download-page();
+    callback open-tool-dir();
+    callback open-output();
+    pure callback all-logs() -> string;
+    callback copy-to-clipboard(string); // 由 AppWindow 用隐藏的 TextInput 实现
+    callback clear-logs();
+    callback log-filter-changed();
+    callback queue-filter-changed();
+    callback appearance-changed();
+    callback show-file-detail(int);
+    callback show-queue-detail(int);
+    in property <string> detail-title;
+    in property <string> detail-text;
+    in-out property <bool> detail-open;
+}
